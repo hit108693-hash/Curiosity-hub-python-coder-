@@ -1,0 +1,827 @@
+"""
+All-in-One Turtle Games Pack
+Contains:
+1) Mario-style Platformer (simple)
+2) Turtle Space Shooter
+3) Turtle Flappy Bird
+4) Memory Cards (match pairs)
+5) Brick Breaker
+6) Maze Runner
+7) Reaction Test
+
+Usage: Run this file. Click a game button in the menu or press the number keys 1-7.
+Press ESC in any game to return to menu.
+"""
+
+import turtle
+import random
+import time
+import math
+
+# ---------- Global screen and utilities ----------
+WIDTH, HEIGHT = 800, 600
+SCREEN = turtle.Screen()
+SCREEN.setup(WIDTH, HEIGHT)
+SCREEN.title("Turtle Games Pack — Menu: choose a game")
+SCREEN.bgcolor("black")
+SCREEN.tracer(0)
+
+FONT_BTN = ("Arial", 14, "bold")
+FONT_SCORE = ("Courier", 16, "normal")
+
+# helper to clear screen and reset
+def reset_screen():
+    SCREEN.clearscreen()
+    SCREEN.bgcolor("black")
+    SCREEN.setup(WIDTH, HEIGHT)
+    SCREEN.tracer(0)
+    SCREEN.title("Turtle Games Pack — Menu: choose a game")
+
+def make_pen(visible=False):
+    t = turtle.Turtle()
+    t.hideturtle() if not visible else None
+    t.speed(0)
+    t.penup()
+    return t
+
+# ---------- Main menu ----------
+def show_menu():
+    reset_screen()
+    pen = make_pen()
+    pen.color("white")
+    pen.goto(0, 200)
+    pen.write("Turtle Games Pack", align="center", font=("Courier", 28, "bold"))
+
+    games = [
+        "1) Mario-style Platformer",
+        "2) Turtle Space Shooter",
+        "3) Turtle Flappy Bird",
+        "4) Memory Cards",
+        "5) Brick Breaker",
+        "6) Maze Runner",
+        "7) Reaction Test",
+        "Q) Quit"
+    ]
+
+    y = 80
+    buttons = []
+    for idx, g in enumerate(games, start=1):
+        btn = make_pen()
+        btn.color("cyan")
+        btn.goto(-220, y - (idx-1)*40)
+        btn.write(g, font=FONT_BTN)
+        buttons.append((btn, g))
+    SCREEN.update()
+
+    # key bindings to start games
+    SCREEN.onkey(platformer, "1")
+    SCREEN.onkey(space_shooter, "2")
+    SCREEN.onkey(flappy, "3")
+    SCREEN.onkey(memory_cards, "4")
+    SCREEN.onkey(brick_breaker, "5")
+    SCREEN.onkey(maze_runner, "6")
+    SCREEN.onkey(reaction_test, "7")
+    SCREEN.onkey(lambda: SCREEN.bye(), "q")
+    SCREEN.onkey(lambda: SCREEN.bye(), "Q")
+    SCREEN.listen()
+    # also clickable by asking user to press key
+
+# ---------- Utility for returning to menu ----------
+def bind_escape_to_menu(game_cleanup=None):
+    def to_menu():
+        if game_cleanup:
+            try:
+                game_cleanup()
+            except Exception:
+                pass
+        show_menu()
+    SCREEN.onkey(to_menu, "Escape")
+    SCREEN.listen()
+
+# ---------- 1) Simple Mario-style Platformer ----------
+def platformer():
+    reset_screen()
+    SCREEN.title("1) Simple Platformer - Use Left/Right, Space to jump (ESC to menu)")
+    SCREEN.bgcolor("#87CEEB")
+    SCREEN.tracer(0)
+    gravity = -0.8
+
+    # Player
+    player = turtle.Turtle()
+    player.shape("square")
+    player.shapesize(stretch_wid=1.5, stretch_len=1)
+    player.color("blue")
+    player.penup()
+    player.goto(-300, -150)
+    player.dy = 0
+    player.on_ground = False
+
+    # Platforms (x, y, width)
+    platforms = [
+        (-380, -200, 160),
+        (-120, -100, 200),
+        (80, -40, 140),
+        (260, 40, 120),
+        (0, -220, 800)  # ground
+    ]
+    platform_turtles = []
+    for x, y, w in platforms:
+        t = turtle.Turtle()
+        t.hideturtle()
+        t.shape("square")
+        t.shapesize(stretch_wid=1, stretch_len=w/20)
+        t.color("sienna")
+        t.penup()
+        t.goto(x + w/2, y)
+        platform_turtles.append(t)
+
+    # Goal
+    goal = turtle.Turtle()
+    goal.shape("circle")
+    goal.color("gold")
+    goal.penup()
+    goal.shapesize(1.5)
+    goal.goto(320, 80)
+
+    score_pen = make_pen()
+    score = 0
+    score_pen.goto(-380, 260)
+    score_pen.color("white")
+    score_pen.write(f"Score: {score}", font=FONT_SCORE)
+
+    # controls
+    move_speed = 6
+    going_left = False
+    going_right = False
+
+    def left_press():
+        nonlocal going_left
+        going_left = True
+    def left_release():
+        nonlocal going_left
+        going_left = False
+    def right_press():
+        nonlocal going_right
+        going_right = True
+    def right_release():
+        nonlocal going_right
+        going_right = False
+    def jump():
+        if player.on_ground:
+            player.dy = 14
+            player.on_ground = False
+
+    SCREEN.onkeypress(left_press, "Left")
+    SCREEN.onkeyrelease(left_release, "Left")
+    SCREEN.onkeypress(right_press, "Right")
+    SCREEN.onkeyrelease(right_release, "Right")
+    SCREEN.onkey(jump, "space")
+    bind_escape_to_menu(game_cleanup=None)
+
+    # main loop
+    ticks = 0
+    while True:
+        SCREEN.update()
+        time.sleep(0.02)
+        ticks += 1
+
+        # horizontal move
+        if going_left:
+            player.setx(player.xcor() - move_speed)
+        if going_right:
+            player.setx(player.xcor() + move_speed)
+
+        # gravity
+        player.dy += gravity * 0.08
+        player.sety(player.ycor() + player.dy)
+
+        # platform collisions
+        player.on_ground = False
+        for x, y, w in platforms:
+            left = x
+            right = x + w
+            top = y + 10  # platform top correction
+            # simple AABB
+            if player.xcor() + 10 > left and player.xcor() - 10 < right:
+                if player.ycor() - 15 <= top and player.ycor() - 15 >= top - 25:
+                    # land on platform
+                    player.sety(top + 15)
+                    player.dy = 0
+                    player.on_ground = True
+
+        # check goal
+        if player.distance(goal) < 30:
+            score += 100
+            score_pen.clear()
+            score_pen.write(f"Score: {score}", font=FONT_SCORE)
+            # celebration then back to menu
+            goal.color("white")
+            for _ in range(36):
+                goal.right(10)
+                SCREEN.update()
+                time.sleep(0.01)
+            break
+
+        # out of bounds
+        if player.ycor() < -350 or player.xcor() < -500 or player.xcor() > 500:
+            # game over -> back to menu
+            break
+
+    show_menu()
+
+# ---------- 2) Turtle Space Shooter ----------
+def space_shooter():
+    reset_screen()
+    SCREEN.title("2) Space Shooter - Move with ←→, Fire with Space (ESC to menu)")
+    SCREEN.bgcolor("black")
+    SCREEN.tracer(0)
+
+    # Player ship
+    ship = turtle.Turtle()
+    ship.shape("triangle")
+    ship.color("cyan")
+    ship.penup()
+    ship.goto(0, -250)
+    ship.setheading(90)
+
+    # Bullets
+    bullets = []
+
+    # Enemies
+    enemies = []
+    for i in range(6):
+        e = turtle.Turtle()
+        e.shape("square")
+        e.color("red")
+        e.penup()
+        e.goto(-300 + i*100, 220)
+        e.dx = 2
+        enemies.append(e)
+
+    score = 0
+    score_pen = make_pen()
+    score_pen.goto(-380, 260)
+    score_pen.color("white")
+    score_pen.write(f"Score: {score}", font=FONT_SCORE)
+
+    # controls
+    def move_left():
+        x = ship.xcor() - 20
+        if x < -380: x = -380
+        ship.setx(x)
+    def move_right():
+        x = ship.xcor() + 20
+        if x > 380: x = 380
+        ship.setx(x)
+    def fire():
+        b = turtle.Turtle()
+        b.shape("circle")
+        b.shapesize(0.4)
+        b.color("yellow")
+        b.penup()
+        b.goto(ship.xcor(), ship.ycor() + 20)
+        b.dy = 12
+        bullets.append(b)
+
+    SCREEN.onkey(move_left, "Left")
+    SCREEN.onkey(move_right, "Right")
+    SCREEN.onkey(fire, "space")
+    bind_escape_to_menu()
+
+    # game loop
+    while True:
+        SCREEN.update()
+        time.sleep(0.02)
+
+        # move enemies sideways and down
+        for e in enemies:
+            e.setx(e.xcor() + e.dx)
+            if e.xcor() > 360 or e.xcor() < -360:
+                e.dx *= -1
+                e.sety(e.ycor() - 30)
+
+            # collision with ship -> game over
+            if e.distance(ship) < 25 or e.ycor() < -260:
+                # game over
+                time.sleep(0.5)
+                show_menu()
+                return
+
+        # move bullets
+        for b in bullets[:]:
+            b.sety(b.ycor() + b.dy)
+            if b.ycor() > 320:
+                b.hideturtle()
+                bullets.remove(b)
+            else:
+                # check collision with enemies
+                for e in enemies:
+                    if b.distance(e) < 20:
+                        score += 10
+                        score_pen.clear()
+                        score_pen.write(f"Score: {score}", font=FONT_SCORE)
+                        try:
+                            e.goto(random.randint(-360, 360), random.randint(120, 260))
+                        except:
+                            pass
+                        b.hideturtle()
+                        if b in bullets: bullets.remove(b)
+                        break
+
+        # win condition (score threshold)
+        if score >= 200:
+            # win, brief message
+            pen = make_pen()
+            pen.goto(0, 0)
+            pen.color("white")
+            pen.write("YOU WIN!", align="center", font=("Courier", 36, "bold"))
+            SCREEN.update()
+            time.sleep(2)
+            break
+
+    show_menu()
+
+# ---------- 3) Turtle Flappy Bird ----------
+def flappy():
+    reset_screen()
+    SCREEN.title("3) Flappy - Space to flap (ESC to menu)")
+    SCREEN.bgcolor("#70c5ce")
+    SCREEN.tracer(0)
+
+    bird = turtle.Turtle()
+    bird.shape("circle")
+    bird.color("orange")
+    bird.penup()
+    bird.goto(-100, 0)
+    bird.dy = 0
+
+    gravity = -0.5
+    gap = 150
+
+    pipes = []
+    def make_pipe(x):
+        y = random.randint(-120, 140)
+        top = turtle.Turtle()
+        top.shape("square")
+        top.shapesize(stretch_wid=20, stretch_len=4)
+        top.color("green")
+        top.penup()
+        top.goto(x, y + gap/2 + 200)
+
+        bottom = turtle.Turtle()
+        bottom.shape("square")
+        bottom.shapesize(stretch_wid=20, stretch_len=4)
+        bottom.color("green")
+        bottom.penup()
+        bottom.goto(x, y - gap/2 - 200)
+
+        return (top, bottom)
+
+    for i in range(4):
+        pipes.append(make_pipe(300 + i*250))
+
+    score = 0
+    scpen = make_pen()
+    scpen.color("white")
+    scpen.goto(-380, 260)
+    scpen.write("Score: 0", font=FONT_SCORE)
+
+    def flap():
+        bird.dy = 8
+
+    SCREEN.onkey(flap, "space")
+    bind_escape_to_menu()
+
+    while True:
+        SCREEN.update()
+        time.sleep(0.02)
+        # gravity and move
+        bird.dy += gravity
+        bird.sety(bird.ycor() + bird.dy)
+
+        # move pipes left
+        for pair in pipes:
+            for p in pair:
+                p.setx(p.xcor() - 3)
+            # if off-screen, recycle
+            if pair[0].xcor() < -400:
+                xnew = 400
+                for p in pair:
+                    p.setx(p.xcor() + 4*250)
+                # adjust vertical positions
+                y = random.randint(-120, 140)
+                pair[0].goto(pair[0].xcor(), y + gap/2 + 200)
+                pair[1].goto(pair[1].xcor(), y - gap/2 - 200)
+
+            # collision
+            if bird.distance(pair[0]) < 40 or bird.distance(pair[1]) < 40:
+                time.sleep(0.5)
+                show_menu()
+                return
+
+        # score update when passing a pipe (approx)
+        for pair in pipes:
+            if 0 < pair[0].xcor() < 3:
+                score += 1
+                scpen.clear()
+                scpen.write(f"Score: {score}", font=FONT_SCORE)
+
+        if bird.ycor() < -320 or bird.ycor() > 320:
+            time.sleep(0.5)
+            show_menu()
+            return
+
+# ---------- 4) Memory Cards ----------
+def memory_cards():
+    reset_screen()
+    SCREEN.title("4) Memory Cards - Click cards to reveal pairs (ESC to menu)")
+    SCREEN.bgcolor("#222")
+    SCREEN.tracer(0)
+
+    N = 12  # must be even
+    values = list(range(N//2)) * 2
+    random.shuffle(values)
+
+    # card positions
+    cols = 6
+    rows = N // cols
+    start_x = -350
+    start_y = 150
+    card_size = 60
+
+    cards = []
+    states = {}  # index -> revealed/removed
+    for i in range(N):
+        t = turtle.Turtle()
+        t.shape("square")
+        t.shapesize(stretch_wid=2.8, stretch_len=3.2)
+        t.color("lightgrey")
+        t.penup()
+        col = i % cols
+        row = i // cols
+        x = start_x + col*120
+        y = start_y - row*100
+        t.goto(x, y)
+        index = i
+        cards.append((t, index))
+
+        states[index] = {"value": values[i], "revealed": False, "removed": False}
+
+    reveal_order = []
+
+    score = 0
+    sc = make_pen()
+    sc.goto(-380, 260)
+    sc.color("white")
+    sc.write("Matches: 0", font=FONT_SCORE)
+
+    def onclick(x, y):
+        nonlocal reveal_order, score
+        # find card clicked
+        for t, idx in cards:
+            if states[idx]["removed"]:
+                continue
+            if abs(x - t.xcor()) < 40 and abs(y - t.ycor()) < 40:
+                if states[idx]["revealed"]:
+                    return
+                # reveal
+                states[idx]["revealed"] = True
+                t.color("white")
+                # draw value
+                t.clear()
+                t.write(str(states[idx]["value"]), align="center", font=("Arial", 16, "bold"))
+                reveal_order.append(idx)
+                break
+
+        if len(reveal_order) == 2:
+            i1, i2 = reveal_order
+            v1 = states[i1]["value"]
+            v2 = states[i2]["value"]
+            SCREEN.update()
+            time.sleep(0.6)
+            if v1 == v2:
+                # match
+                states[i1]["removed"] = True
+                states[i2]["removed"] = True
+                # hide turtles
+                for t, idx in cards:
+                    if idx == i1 or idx == i2:
+                        t.hideturtle()
+                score += 1
+                sc.clear()
+                sc.write(f"Matches: {score}", font=FONT_SCORE)
+            else:
+                # hide again
+                for t, idx in cards:
+                    if idx == i1 or idx == i2:
+                        states[idx]["revealed"] = False
+                        t.clear()
+                        t.color("lightgrey")
+            reveal_order = []
+
+            # check win
+            if score == N//2:
+                pen = make_pen()
+                pen.goto(0, 0)
+                pen.color("white")
+                pen.write("YOU MATCHED ALL!", align="center", font=("Courier", 28, "bold"))
+                SCREEN.update()
+                time.sleep(1.5)
+                show_menu()
+                return
+
+    SCREEN.onclick(onclick)
+    bind_escape_to_menu()
+
+    # keep window responsive
+    while True:
+        SCREEN.update()
+        time.sleep(0.02)
+
+# ---------- 5) Brick Breaker ----------
+def brick_breaker():
+    reset_screen()
+    SCREEN.title("5) Brick Breaker - Move paddle with ←→ (ESC to menu)")
+    SCREEN.bgcolor("black")
+    SCREEN.tracer(0)
+
+    # paddle
+    paddle = turtle.Turtle()
+    paddle.shape("square")
+    paddle.shapesize(stretch_wid=1, stretch_len=6)
+    paddle.color("white")
+    paddle.penup()
+    paddle.goto(0, -260)
+
+    # ball
+    ball = turtle.Turtle()
+    ball.shape("circle")
+    ball.color("yellow")
+    ball.penup()
+    ball.goto(0, -200)
+    ball.dx = 4
+    ball.dy = 6
+
+    # bricks
+    bricks = []
+    rows = 5
+    cols = 8
+    start_x = -330
+    start_y = 200
+    for r in range(rows):
+        for c in range(cols):
+            b = turtle.Turtle()
+            b.shape("square")
+            b.shapesize(stretch_wid=1.5, stretch_len=3)
+            b.color(random.choice(["red", "orange", "green", "blue", "purple"]))
+            b.penup()
+            b.goto(start_x + c*90, start_y - r*40)
+            bricks.append(b)
+
+    score = 0
+    sc = make_pen()
+    sc.goto(-380, 260)
+    sc.write(f"Score: {score}", font=FONT_SCORE)
+
+    def paddle_left():
+        x = paddle.xcor() - 30
+        if x < -380: x = -380
+        paddle.setx(x)
+    def paddle_right():
+        x = paddle.xcor() + 30
+        if x > 380: x = 380
+        paddle.setx(x)
+
+    SCREEN.onkey(paddle_left, "Left")
+    SCREEN.onkey(paddle_right, "Right")
+    bind_escape_to_menu()
+
+    while True:
+        SCREEN.update()
+        time.sleep(0.02)
+        ball.setx(ball.xcor() + ball.dx)
+        ball.sety(ball.ycor() + ball.dy)
+
+        # wall collisions
+        if ball.xcor() > 390:
+            ball.setx(390); ball.dx *= -1
+        if ball.xcor() < -390:
+            ball.setx(-390); ball.dx *= -1
+        if ball.ycor() > 290:
+            ball.sety(290); ball.dy *= -1
+
+        # paddle collision
+        if ball.ycor() < -240 and abs(ball.xcor() - paddle.xcor()) < 80:
+            ball.dy *= -1
+            # add slight spin
+            ball.dx += (ball.xcor() - paddle.xcor()) * 0.02
+
+        # brick collisions
+        for b in bricks[:]:
+            if b.isvisible() and abs(ball.xcor() - b.xcor()) < 45 and abs(ball.ycor() - b.ycor()) < 25:
+                b.hideturtle()
+                bricks.remove(b)
+                score += 10
+                sc.clear()
+                sc.write(f"Score: {score}", font=FONT_SCORE)
+                ball.dy *= -1
+                break
+
+        if ball.ycor() < -320:
+            # lose
+            pen = make_pen()
+            pen.goto(0, 0)
+            pen.color("white")
+            pen.write("GAME OVER", align="center", font=("Courier", 36, "bold"))
+            SCREEN.update()
+            time.sleep(1.2)
+            break
+
+        if not bricks:
+            pen = make_pen()
+            pen.goto(0, 0)
+            pen.color("white")
+            pen.write("YOU CLEARED ALL BRICKS!", align="center", font=("Courier", 24, "bold"))
+            SCREEN.update()
+            time.sleep(1.5)
+            break
+
+    show_menu()
+
+# ---------- 6) Maze Runner ----------
+def maze_runner():
+    reset_screen()
+    SCREEN.title("6) Maze Runner - Arrow keys to move (ESC to menu)")
+    SCREEN.bgcolor("black")
+    SCREEN.tracer(0)
+
+    # simple maze grid (1 wall, 0 free)
+    maze = [
+        [1,1,1,1,1,1,1,1,1,1,1],
+        [1,0,0,0,1,0,0,0,0,0,1],
+        [1,0,1,0,1,0,1,1,1,0,1],
+        [1,0,1,0,0,0,0,0,1,0,1],
+        [1,0,1,1,1,1,1,0,1,0,1],
+        [1,0,0,0,0,0,1,0,1,0,1],
+        [1,1,1,1,1,0,1,0,1,0,1],
+        [1,0,0,0,1,0,0,0,1,0,1],
+        [1,0,1,0,1,1,1,0,1,0,1],
+        [1,0,0,0,0,0,0,0,0,0,1],
+        [1,1,1,1,1,1,1,1,1,1,1],
+    ]
+    cell = 40
+    origin_x = -220
+    origin_y = 200
+
+    walls = []
+    for r, row in enumerate(maze):
+        for c, val in enumerate(row):
+            if val == 1:
+                b = turtle.Turtle()
+                b.hideturtle()
+                b.shape("square")
+                b.color("white")
+                b.penup()
+                b.goto(origin_x + c*cell, origin_y - r*cell)
+                b.showturtle()
+                walls.append((r,c))
+
+    # player
+    player = turtle.Turtle()
+    player.shape("circle")
+    player.color("yellow")
+    player.penup()
+    player.goto(origin_x + 1*cell, origin_y - 1*cell)
+    pr, pc = 1, 1
+
+    # goal
+    goal = turtle.Turtle()
+    goal.shape("square")
+    goal.color("green")
+    goal.penup()
+    goal.goto(origin_x + 9*cell, origin_y - 9*cell)
+
+    def try_move(newr, newc):
+        nonlocal pr, pc
+        if maze[newr][newc] == 0:
+            pr, pc = newr, newc
+            player.goto(origin_x + pc*cell, origin_y - pr*cell)
+    def up():
+        try_move(pr-1, pc)
+    def down():
+        try_move(pr+1, pc)
+    def left():
+        try_move(pr, pc-1)
+    def right():
+        try_move(pr, pc+1)
+
+    SCREEN.onkey(up, "Up")
+    SCREEN.onkey(down, "Down")
+    SCREEN.onkey(left, "Left")
+    SCREEN.onkey(right, "Right")
+    bind_escape_to_menu()
+
+    while True:
+        SCREEN.update()
+        time.sleep(0.02)
+        # check win
+        if player.distance(goal) < 20:
+            pen = make_pen()
+            pen.goto(0, 0)
+            pen.color("white")
+            pen.write("MAZE CLEARED!", align="center", font=("Courier", 28, "bold"))
+            SCREEN.update()
+            time.sleep(1.5)
+            break
+
+    show_menu()
+
+# ---------- 7) Reaction Test ----------
+def reaction_test():
+    reset_screen()
+    SCREEN.title("7) Reaction Test - Wait for green, then click (ESC to menu)")
+    SCREEN.bgcolor("grey")
+    SCREEN.tracer(0)
+
+    prompt = make_pen()
+    prompt.color("black")
+    prompt.goto(0, 80)
+    prompt.write("Get ready...", align="center", font=("Courier", 20, "bold"))
+
+    info = make_pen()
+    info.goto(0, -40)
+    info.write("When the screen turns GREEN, click anywhere as fast as you can.", align="center", font=("Arial", 14))
+
+    bind_escape_to_menu()
+    SCREEN.update()
+    time.sleep(1.2)
+
+    # random delay
+    delay = random.uniform(1.0, 3.0)
+    start = time.time()
+    elapsed = 0
+    clicked = False
+
+    SCREEN.bgcolor("red")
+    prompt.clear()
+    prompt.write("Wait for GREEN...", align="center", font=("Courier", 20, "bold"))
+    SCREEN.update()
+
+    # during red, any click is premature -> immediate lose
+    premature = False
+    def early_click(x, y):
+        nonlocal premature
+        premature = True
+    SCREEN.onclick(early_click)
+
+    while time.time() - start < delay:
+        time.sleep(0.01)
+        SCREEN.update()
+        if premature:
+            prompt.clear()
+            prompt.write("Too early! You lose.", align="center", font=("Courier", 20, "bold"))
+            SCREEN.update()
+            time.sleep(1.2)
+            SCREEN.onclick(None)
+            show_menu()
+            return
+
+    # go green
+    SCREEN.onclick(None)
+    SCREEN.bgcolor("green")
+    prompt.clear()
+    prompt.write("CLICK NOW!", align="center", font=("Courier", 20, "bold"))
+    SCREEN.update()
+    t0 = time.time()
+    result = {"time": None}
+    def record_click(x, y):
+        if result["time"] is None:
+            result["time"] = time.time() - t0
+    SCREEN.onclick(record_click)
+
+    # wait for click or timeout
+    wait_start = time.time()
+    while result["time"] is None and time.time() - wait_start < 5:
+        SCREEN.update()
+        time.sleep(0.01)
+
+    SCREEN.onclick(None)
+    if result["time"] is None:
+        prompt.clear()
+        prompt.write("No click detected. Timeout.", align="center", font=("Courier", 20, "bold"))
+    else:
+        prompt.clear()
+        prompt.write(f"Your reaction: {result['time']*1000:.0f} ms", align="center", font=("Courier", 20, "bold"))
+    SCREEN.update()
+    time.sleep(1.8)
+    show_menu()
+
+# ---------- Start ----------
+show_menu()
+# keep window alive
+try:
+    while True:
+        SCREEN.update()
+        time.sleep(0.02)
+except turtle.Terminator:
+    pass
